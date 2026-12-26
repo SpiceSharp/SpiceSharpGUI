@@ -1,0 +1,111 @@
+<Window x:Class="SpiceSharpGUI.Windows.Windows.SpiceReferenceWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="SPICE Quick Reference"
+        Width="680"
+        Height="520"
+        WindowStartupLocation="CenterOwner"
+        Background="#F8FAFC">
+    <DockPanel Margin="16">
+        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+            <TextBlock Text="SPICE Netlist Quick Reference" FontSize="17" FontWeight="Bold" Foreground="#1E293B" />
+            <TextBlock Text="Common components, analyses, measurements, and keyboard shortcuts supported in SpiceSharpGUI." Foreground="#64748B" FontSize="12" />
+        </StackPanel>
+
+        <Button DockPanel.Dock="Bottom" Content="Close" Width="84" HorizontalAlignment="Right" Margin="0,10,0,0" Style="{StaticResource PrimaryButtonStyle}" IsCancel="True" IsDefault="True" />
+
+        <TabControl>
+            <TabItem Header="Analyses &amp; Directives">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="10">
+                    <TextBox IsReadOnly="True" BorderThickness="0" Background="Transparent" FontFamily="Consolas" FontSize="12" TextWrapping="Wrap">
+.OP                               Operating point (DC bias) analysis
+.DC SRC START STOP STEP           DC sweep of voltage/current source
+.AC DEC|OCT|LIN NPTS FSTART FSTOP Small-signal AC frequency sweep
+.TRAN TSTEP TSTOP [TSTART [TMAX]] Transient (time-domain) simulation
+.NOISE V(OUT[,REF]) SRC DEC|OCT|LIN NPTS FSTART FSTOP
+
+.PARAM name=value ...             Define circuit parameters
+.FUNC name(x) = {expr}            Define custom math function
+.STEP PARAM name START STOP STEP  Parametric sweep across multiple runs
+.MC N ANALYSIS OUTPUT FUNC        Monte Carlo histogram analysis
+.MODEL name TYPE(P1=V1 ...)       Device model definition
+.SUBCKT name n1 n2 ... / .ENDS    Subcircuit block
+.INCLUDE "file.lib" / .LIB        Include external netlist / library
+.TEMP 27                          Set simulation temperature (°C)
+.IC V(node)=val / .NODESET        Initial conditions / node hints
+.END                              End of netlist
+                    </TextBox>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem Header="Outputs, Plots &amp; Measurements">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="10">
+                    <TextBox IsReadOnly="True" BorderThickness="0" Background="Transparent" FontFamily="Consolas" FontSize="12" TextWrapping="Wrap">
+.PLOT TRAN v(OUT) v(IN)           Generate XY plot in Results -> Plots
+.PLOT AC vdb(OUT) merge           Merge stepped/MC runs into one plot
+.PRINT TRAN v(OUT) i(V1)          Generate tabular output in Results -> Prints
+.SAVE v(OUT) i(V1)                Record vectors in Results -> Exports
+.FOUR FREQ v(OUT)                 Fourier harmonic &amp; THD analysis
+
+.MEAS TRAN Vmax MAX v(OUT)        Measure maximum value
+.MEAS TRAN Vrms RMS v(OUT)        Measure RMS value
+.MEAS TRAN Vavg AVG v(OUT)        Measure average value
+.MEAS TRAN Trise TRIG v(OUT) VAL=0.5 RISE=1 TARG v(OUT) VAL=4.5 RISE=1
+
+Probe functions:
+  v(N), v(N1,N2)                  Voltage / differential voltage
+  vm(N), vp(N), vr(N), vi(N)      AC magnitude, phase, real, imaginary
+  vdb(N)                          AC magnitude in decibels (20*log10)
+  i(V1)                           Current through voltage source V1
+
+Random functions in expressions { ... }:
+  mc(nom, tol)                    Uniform tolerance around nominal
+  gauss(nom, rel_tol, sigma)      Gaussian distribution
+  flat(val)                       Uniform in [-val, +val]
+                    </TextBox>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem Header="Components &amp; Units">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="10">
+                    <TextBox IsReadOnly="True" BorderThickness="0" Background="Transparent" FontFamily="Consolas" FontSize="12" TextWrapping="Wrap">
+Rname n+ n- value                 Resistor (Ohms)
+Cname n+ n- value                 Capacitor (Farads)
+Lname n+ n- value                 Inductor (Henrys)
+Vname n+ n- [DC v] [AC m p] [SIN/PULSE/PWL/EXP]   Voltage source
+Iname n+ n- [DC i] [AC m p]       Current source
+Bname n+ n- V={expr} | I={expr}   Behavioral source (SpiceSharpBehavioral)
+Dname n+ n- model                 Diode
+Qname nc nb ne model              BJT transistor (NPN/PNP)
+Mname nd ng ns nb model           MOSFET transistor (NMOS/PMOS)
+Jname nd ng ns model              JFET transistor
+E/F/G/H                           Controlled sources (VCVS, CCCS, VCCS, CCVS)
+S/W                               Voltage/current controlled switches
+Xname n1 n2 ... subckt            Subcircuit instance
+
+Engineering suffixes (case-insensitive):
+  f = 1e-15   p = 1e-12   n = 1e-9    u = 1e-6    m = 1e-3
+  k = 1e3     meg = 1e6   g = 1e9     t = 1e12    mil = 25.4e-6
+                    </TextBox>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem Header="Shortcuts">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="10">
+                    <TextBox IsReadOnly="True" BorderThickness="0" Background="Transparent" FontFamily="Consolas" FontSize="12" TextWrapping="Wrap">
+Ctrl + N              New netlist
+Ctrl + O              Open netlist file(s)
+Ctrl + S              Save active netlist
+Ctrl + Shift + S      Save active netlist as...
+F5                    Run simulation on active netlist
+Ctrl + Shift + P      Parse active netlist
+Ctrl + Shift + V      Validate active netlist &amp; circuit
+Ctrl + F              Find / search inside netlist editor
+Ctrl + /              Toggle SPICE comment (*) on selected lines
+Ctrl + Mouse Wheel    Zoom editor font size in / out
+Ctrl + W              Close active MDI window
+F1                    Open this Quick Reference
+Drag &amp; Drop           Drop .cir / .net / .sp / .lib files onto the window
+                    </TextBox>
+                </ScrollViewer>
+            </TabItem>
+        </TabControl>
+    </DockPanel>
+</Window>

@@ -1,4 +1,3 @@
-﻿using SpiceSharp.Validation;
 using SpiceSharpGUI.Windows.Common;
 using SpiceSharpGUI.Windows.Logic;
 using System;
@@ -10,215 +9,352 @@ namespace SpiceSharpGUI.Windows.ViewModels
 {
     public class NetlistWindowViewModel : ViewModelBase, IContent
     {
+        private readonly Action<string> _notifyStatus;
+        private readonly Func<string> _getWorkingDirectory;
+
         public Dispatcher Dispatcher { get; }
         public ObservableCollection<IContent> Windows { get; }
+        public ObservableCollection<DiagnosticItem> Diagnostics { get; } = new ObservableCollection<DiagnosticItem>();
+        public ObservableCollection<OutlineGroup> OutlineGroups { get; } = new ObservableCollection<OutlineGroup>();
 
-        public NetlistWindowViewModel(string path, Dispatcher dispatcher, ObservableCollection<IContent> windows)
+        public int MaxParallelismLimit { get; } = Math.Max(12, Environment.ProcessorCount);
+
+        public NetlistWindowViewModel(
+            string path,
+            Dispatcher dispatcher,
+            ObservableCollection<IContent> windows,
+            Action<string> notifyStatus = null,
+            Func<string> getWorkingDirectory = null)
         {
             Windows = windows;
             Dispatcher = dispatcher;
-            Path = path;
-            Title = path != null ? "Netlist: " + path : "Netlist: unsaved";
+            _notifyStatus = notifyStatus;
+            _getWorkingDirectory = getWorkingDirectory;
+
+            _path = path;
+            UpdateTitle();
+
             CloseCommand = new Command(CloseWindow);
-            RunSimulation = new Command(Run, (obj) => !string.IsNullOrEmpty(Netlist));
-            ParseCommand = new Command(Parse, (obj) => !string.IsNullOrEmpty(Netlist));
-            ValidateCommand = new Command(Validate, (obj) => !string.IsNullOrEmpty(Netlist));
+            RunSimulation = new Command(Run, obj => !string.IsNullOrWhiteSpace(Netlist));
+            ParseCommand = new Command(Parse, obj => !string.IsNullOrWhiteSpace(Netlist));
+            ValidateCommand = new Command(Validate, obj => !string.IsNullOrWhiteSpace(Netlist));
+            ClearDiagnosticsCommand = new Command(_ => ClearDiagnostics());
         }
 
-        public int? RandomSeed { get; set; }
+        private int? _randomSeed;
+        public int? RandomSeed
+        {
+            get => _randomSeed;
+            set => SetProperty(ref _randomSeed, value);
+        }
 
         private bool _dirty;
         public bool Dirty
         {
-            get
-            {
-                return _dirty;
-            }
-
+            get => _dirty;
             set
             {
-                _dirty = value;
-                if (value)
+                if (SetProperty(ref _dirty, value))
                 {
-                    Title = Path != null ? "(*) Netlist: " + Path : "Netlist: unsaved";
+                    UpdateTitle();
                 }
-                else
-                {
-                    Title = Path != null ? "Netlist: " + Path : "Netlist: unsaved";
-                }
-
             }
         }
 
-        public int MaxDegreeOfParallelism { get; set; } = 1;
+        private int _maxDegreeOfParallelism = Math.Min(4, Math.Max(1, Environment.ProcessorCount));
+        public int MaxDegreeOfParallelism
+        {
+            get => _maxDegreeOfParallelism;
+            set => SetProperty(ref _maxDegreeOfParallelism, Math.Max(1, value));
+        }
 
         private string _netlist;
         public string Netlist
         {
-            get
-            {
-                return _netlist;
-            }
-
+            get => _netlist;
             set
             {
                 if (value != _netlist)
                 {
-                
-                    if (_netlist == null)
+                    bool wasInitialized = _netlist != null;
+                    _netlist = value;
+                    RaisePropertyChanged(nameof(Netlist));
+
+                    if (wasInitialized)
                     {
-                        _netlist = value;
-                    }
-                    else
-                    {
-                        _netlist = value;
-                        RaisePropertyChanged("NetList");
                         Dirty = true;
                     }
+
+                    RunSimulation.RaiseCanExecuteChanged();
+                    ParseCommand.RaiseCanExecuteChanged();
+                    ValidateCommand.RaiseCanExecuteChanged();
                 }
             }
         }
 
-        private string _title;
+        public void LoadInitialNetlist(string content, bool markDirty = false)
+        {
+            _netlist = content ?? string.Empty;
+            RaisePropertyChanged(nameof(Netlist));
+            Dirty = markDirty;
+            RefreshOutline();
+            RunSimulation.RaiseCanExecuteChanged();
+            ParseCommand.RaiseCanExecuteChanged();
+            ValidateCommand.RaiseCanExecuteChanged();
+        }
 
-        public string Title {
-            get
+        public void RefreshOutline()
+        {
+            var groups = NetlistOutlineParser.Parse(Netlist, HasTitle);
+            OutlineGroups.Clear();
+            foreach (var g in groups)
             {
-                return _title;
+                OutlineGroups.Add(g);
             }
-            set
-            {
-                _title = value;
-                RaisePropertyChanged("Title");
-                
-            }
+        }
+
+        private string _title;
+        public string Title
+        {
+            get => _title;
+            set => SetProperty(ref _title, value);
         }
 
         private bool _hasTitle = true;
-
         public bool HasTitle
         {
-            get
-            {
-                return _hasTitle;
-            }
+            get => _hasTitle;
             set
             {
-                _hasTitle = value;
-                RaisePropertyChanged("HasTitle");
+                if (SetProperty(ref _hasTitle, value))
+                {
+                    RefreshOutline();
+                }
             }
         }
 
-        private int _selectedCompatiblity;
-        public int SelectedCompatiblity
+        private bool _showOutline = true;
+        public bool ShowOutline
         {
-            get
-            {
-                return _selectedCompatiblity;
-            }
-
-            set
-            {
-                _selectedCompatiblity = value;
-                RaisePropertyChanged("SelectedCompatiblity");
-            }
+            get => _showOutline;
+            set => SetProperty(ref _showOutline, value);
         }
 
-        private int _selectedEncoding;
+        private int _selectedCompatibility;
+        public int SelectedCompatibility
+        {
+            get => _selectedCompatibility;
+            set => SetProperty(ref _selectedCompatibility, value);
+        }
 
+        private int _selectedEncoding = 1; // Default to UTF-8
         public int SelectedEncoding
         {
-            get
-            {
-                return _selectedEncoding;
-            }
-            set
-            {
-                _selectedEncoding = value;
-                RaisePropertyChanged("SelectedEncoding");
-            }
+            get => _selectedEncoding;
+            set => SetProperty(ref _selectedEncoding, value);
         }
 
         private string _path;
-
         public string Path
         {
-            get
-            {
-                return _path;
-            }
+            get => _path;
             set
             {
-                _path = value;
-                RaisePropertyChanged("Path");
+                if (SetProperty(ref _path, value))
+                {
+                    UpdateTitle();
+                }
             }
         }
 
+        private string _validationSummary;
+        public string ValidationSummary
+        {
+            get => _validationSummary;
+            set => SetProperty(ref _validationSummary, value);
+        }
+
+        private bool _isDiagnosticsVisible;
+        public bool IsDiagnosticsVisible
+        {
+            get => _isDiagnosticsVisible;
+            set => SetProperty(ref _isDiagnosticsVisible, value);
+        }
+
+        private bool _hasValidationErrors;
+        public bool HasValidationErrors
+        {
+            get => _hasValidationErrors;
+            set => SetProperty(ref _hasValidationErrors, value);
+        }
+
+        private string _caretPositionText = "Ln 1, Col 1";
+        public string CaretPositionText
+        {
+            get => _caretPositionText;
+            set => SetProperty(ref _caretPositionText, value);
+        }
+
         public event EventHandler Closing;
+        public event EventHandler<DiagnosticItem> NavigateToDiagnosticRequested;
+        public event EventHandler<int> NavigateToLineRequested;
 
         public Command CloseCommand { get; }
-
         public Command ParseCommand { get; }
-
         public Command ValidateCommand { get; }
-
         public Command RunSimulation { get; }
+        public Command ClearDiagnosticsCommand { get; }
 
         public bool IsResizable { get; set; } = true;
 
         public bool CanClose
         {
-            get { return !Dirty || MessageBox.Show("Do you want to close? You have unsaved changes.", "SpiceSharpGUI", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes; }
+            get
+            {
+                if (!Dirty)
+                {
+                    return true;
+                }
+
+                var name = !string.IsNullOrEmpty(Path) ? System.IO.Path.GetFileName(Path) : "unsaved netlist";
+                var result = MessageBox.Show(
+                    $"'{name}' has unsaved changes. Do you want to close it without saving?",
+                    "SpiceSharpGUI",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Question);
+
+                return result == MessageBoxResult.Yes;
+            }
+        }
+
+        public void RequestNavigateToDiagnostic(DiagnosticItem item)
+        {
+            if (item != null && item.Line > 0)
+            {
+                NavigateToDiagnosticRequested?.Invoke(this, item);
+            }
+        }
+
+        public void RequestNavigateToLine(int lineNumber)
+        {
+            if (lineNumber > 0)
+            {
+                NavigateToLineRequested?.Invoke(this, lineNumber);
+            }
+        }
+
+        public string GetEffectiveWorkingDirectory()
+        {
+            return SpiceHelper.ResolveWorkingDirectory(Path, _getWorkingDirectory?.Invoke());
+        }
+
+        private void UpdateTitle()
+        {
+            string displayName = !string.IsNullOrEmpty(Path) ? System.IO.Path.GetFileName(Path) : "Untitled.cir";
+            Title = Dirty ? $"* {displayName}" : displayName;
         }
 
         private void CloseWindow(object p)
         {
-            if (this.CanClose)
+            if (CanClose)
             {
-                this.Closing?.Invoke(this, EventArgs.Empty);
+                Closing?.Invoke(this, EventArgs.Empty);
+            }
+        }
+
+        private void ClearDiagnostics()
+        {
+            Diagnostics.Clear();
+            ValidationSummary = string.Empty;
+            HasValidationErrors = false;
+            IsDiagnosticsVisible = false;
+        }
+
+        public NetlistAnalysisResult RunParseInternal(bool validateCircuit)
+        {
+            Diagnostics.Clear();
+
+            try
+            {
+                var result = SpiceHelper.ParseAndRead(
+                    Netlist,
+                    RandomSeed,
+                    HasTitle,
+                    MainWindowViewModel.GetEncoding(SelectedEncoding),
+                    MainWindowViewModel.GetCompatibility(SelectedCompatibility),
+                    GetEffectiveWorkingDirectory(),
+                    validateCircuit);
+
+                foreach (var diag in result.Diagnostics)
+                {
+                    Diagnostics.Add(diag);
+                }
+
+                HasValidationErrors = result.HasErrors;
+                IsDiagnosticsVisible = Diagnostics.Count > 0;
+
+                string action = validateCircuit ? "Validation" : "Parse";
+                int entityCount = result.Model?.Circuit?.Count ?? 0;
+                int simCount = result.Model?.Simulations?.Count ?? 0;
+
+                if (result.HasErrors)
+                {
+                    ValidationSummary = $"{action} failed: {result.ErrorCount} error(s), {result.WarningCount} warning(s).";
+                }
+                else if (result.HasWarnings)
+                {
+                    ValidationSummary = $"{action} succeeded with {result.WarningCount} warning(s) — {entityCount} circuit entities, {simCount} simulation(s).";
+                }
+                else
+                {
+                    ValidationSummary = $"{action} succeeded — {entityCount} circuit entities, {simCount} simulation(s).";
+                }
+
+                _notifyStatus?.Invoke(ValidationSummary);
+                return result;
+            }
+            catch (Exception ex)
+            {
+                var errorItem = new DiagnosticItem
+                {
+                    Severity = DiagnosticSeverity.Error,
+                    Source = validateCircuit ? "Validate" : "Parse",
+                    Message = ex.Message
+                };
+                Diagnostics.Add(errorItem);
+                HasValidationErrors = true;
+                IsDiagnosticsVisible = true;
+                ValidationSummary = $"Error: {ex.Message}";
+                _notifyStatus?.Invoke(ValidationSummary);
+                return null;
             }
         }
 
         private void Parse(object obj)
         {
-            try
-            {
-                var model = SpiceHelper.GetSpiceSharpNetlist(Netlist, RandomSeed, HasTitle, MainWindowViewModel.GetEncoding(SelectedEncoding), MainWindowViewModel.GetCompatibility(SelectedCompatiblity));
-                MessageBox.Show("Parsing was successful", "SpiceSharpGUI", MessageBoxButton.OK, MessageBoxImage.Information);
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show("Parsing failed: " + ex, "SpiceSharpGUI", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
+            RunParseInternal(validateCircuit: false);
         }
 
         private void Validate(object obj)
         {
-            try
-            {
-                var parseResult = SpiceHelper.GetSpiceSharpNetlist(Netlist, RandomSeed, HasTitle, MainWindowViewModel.GetEncoding(SelectedEncoding), MainWindowViewModel.GetCompatibility(SelectedCompatiblity));
-
-                MessageBox.Show("Validating was successful", "SpiceSharpGUI", MessageBoxButton.OK, MessageBoxImage.Information);
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show("Validating failed: " + ex, "SpiceSharpGUI", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
+            RunParseInternal(validateCircuit: true);
         }
 
         private void Run(object obj)
         {
-            NetlistResultWindowViewModel netlistWindow = new NetlistResultWindowViewModel(Dispatcher);
-            netlistWindow.Title = "Results - " + Title;
-            netlistWindow.Netlist = Netlist;
-            netlistWindow.RandomSeed = RandomSeed;
-            netlistWindow.HasTitle = HasTitle;
-            netlistWindow.NetlistPath = Path;
-            netlistWindow.Encoding = MainWindowViewModel.GetEncoding(SelectedEncoding);
-            netlistWindow.CompatibilityOptions = MainWindowViewModel.GetCompatibility(SelectedCompatiblity);
-            netlistWindow.MaxDegreeOfParallelism = MaxDegreeOfParallelism;
-            netlistWindow.Run();
-            this.Windows.Add(netlistWindow);
+            var resultWindow = new NetlistResultWindowViewModel(Dispatcher, _notifyStatus);
+            string baseName = !string.IsNullOrEmpty(Path) ? System.IO.Path.GetFileName(Path) : "Untitled.cir";
+            resultWindow.Title = "Results - " + baseName;
+            resultWindow.Netlist = Netlist;
+            resultWindow.RandomSeed = RandomSeed;
+            resultWindow.HasTitle = HasTitle;
+            resultWindow.NetlistPath = Path;
+            resultWindow.WorkingDirectory = GetEffectiveWorkingDirectory();
+            resultWindow.Encoding = MainWindowViewModel.GetEncoding(SelectedEncoding);
+            resultWindow.CompatibilityOptions = MainWindowViewModel.GetCompatibility(SelectedCompatibility);
+            resultWindow.MaxDegreeOfParallelism = Math.Max(1, MaxDegreeOfParallelism);
+            resultWindow.Run();
+            Windows?.Add(resultWindow);
         }
     }
 }

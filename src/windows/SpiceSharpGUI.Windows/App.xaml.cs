@@ -1,9 +1,5 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Configuration;
-using System.Data;
-using System.Linq;
-using System.Threading.Tasks;
+using SpiceSharpGUI.Windows.Logic;
+using SpiceSharpGUI.Windows.Windows;
 using System.Windows;
 
 namespace SpiceSharpGUI.Windows
@@ -13,5 +9,14 @@ namespace SpiceSharpGUI.Windows
     /// </summary>
     public partial class App : Application
     {
+        protected override void OnStartup(StartupEventArgs e)
+        {
+            base.OnStartup(e);
+            ThemeManager.LoadSavedTheme();
+
+            var mainWindow = new MainWindow(e.Args);
+            MainWindow = mainWindow;
+            mainWindow.Show();
+        }
     }
 }

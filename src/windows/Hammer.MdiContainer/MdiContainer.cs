@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Windows;
@@ -92,6 +92,20 @@ namespace Hammer.MDIContainer.Control
             base.PrepareContainerForItemOverride(element, item);
         }
 
+        protected override void ClearContainerForItemOverride(DependencyObject element, object item)
+        {
+            var window = element as MdiWindow;
+            if (window != null)
+            {
+                window.FocusChanged -= OnWindowFocusChanged;
+                window.Closing -= OnWindowClosing;
+                window.WindowStateChanged -= OnWindowStateChanged;
+                Windows.Remove(window);
+            }
+
+            base.ClearContainerForItemOverride(element, item);
+        }
+
         private void OnWindowStateChanged(object sender, WindowStateChangedEventArgs e)
         {
             if (e.NewValue == WindowState.Minimized)
@@ -107,14 +121,23 @@ namespace Hammer.MDIContainer.Control
         private void OnWindowClosing(object sender, RoutedEventArgs e)
         {
             var window = sender as MdiWindow;
-            if (window?.DataContext != null)
+            if (window != null)
             {
-                InternalItemSource?.Remove(window.DataContext);
+                var dataContext = window.DataContext;
+                if (dataContext != null)
+                {
+                    InternalItemSource?.Remove(dataContext);
+                }
+
                 if (Items.Count > 0)
                 {
                     SelectedItem = Items[Items.Count - 1];
                     var windowNew = ItemContainerGenerator.ContainerFromItem(SelectedItem) as MdiWindow;
                     if (windowNew != null) windowNew.IsSelected = true;
+                }
+                else
+                {
+                    SelectedItem = null;
                 }
 
                 // clear
@@ -139,11 +162,10 @@ namespace Hammer.MDIContainer.Control
 
         private void OnWindowFocusChanged(object sender, RoutedEventArgs e)
         {
-            if (((MdiWindow)sender).IsFocused)
+            var focusedWindow = sender as MdiWindow;
+            if (focusedWindow != null && focusedWindow.IsFocused && e.OriginalSource != null)
             {
                 SelectedItem = e.OriginalSource;
-
-                ((MdiWindow) ItemContainerGenerator.ContainerFromItem(SelectedItem)).IsSelected = true;
 
                 foreach (var item in Items)
                 {
@@ -157,10 +179,14 @@ namespace Hammer.MDIContainer.Control
                         }
                     }
                 }
+
                 SelectedItem = e.OriginalSource;
-
-                ((MdiWindow)ItemContainerGenerator.ContainerFromItem(SelectedItem)).IsSelected = true;
-
+                var selectedWindow = ItemContainerGenerator.ContainerFromItem(SelectedItem) as MdiWindow;
+                if (selectedWindow != null)
+                {
+                    selectedWindow.IsSelected = true;
+                    Panel.SetZIndex(selectedWindow, 2);
+                }
             }
         }
     }

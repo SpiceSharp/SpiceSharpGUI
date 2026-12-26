@@ -1,83 +1,167 @@
-﻿<UserControl x:Class="SpiceSharpGUI.Windows.Controls.XyPlotControl"
+<UserControl x:Class="SpiceSharpGUI.Windows.Controls.XyPlotControl"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
-             xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
-             xmlns:local="clr-namespace:SpiceSharpGUI.Windows.Controls"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:oxy="http://oxyplot.org/wpf"
-             mc:Ignorable="d" 
-             d:DesignHeight="599.306" d:DesignWidth="845.139">
-    <DockPanel Background="White" LastChildFill="true" VerticalAlignment="Stretch">
-        <DockPanel LastChildFill="False" DockPanel.Dock="Top">
-            <ToolBarTray DockPanel.Dock="Top">
-                <ToolBar DockPanel.Dock="Top" >
-                    <DockPanel>
-                        <Label DockPanel.Dock="Left" FontWeight="Bold">Options:</Label>
-                        <CheckBox DockPanel.Dock="Left" Name="x" Width="170" IsChecked="{Binding XScaleLog}" Content="X-axis logarithmic scale" Height="20"/>
-                        <CheckBox DockPanel.Dock="Left" Name="y" Width="170" IsChecked="{Binding YScaleLog}" IsEnabled="{Binding YScaleLogEnabled}"  Content="Y-axis logarithmic scale"  Height="20" />
-                        <CheckBox DockPanel.Dock="Left" Name="legend"  IsChecked="{Binding ShowLegend}" Content="Show legend"  Height="20" />
-                    </DockPanel>
-                </ToolBar>
-            </ToolBarTray>
-            <ToolBarTray  DockPanel.Dock="Top">
-                <ToolBar  DockPanel.Dock="Top">
-                        <DockPanel>
-                            <Label FontWeight="Bold">Actions:</Label>
-                            <Button Name="save" Content="Export to BMP"  Width="93" Click="save_Click"/>
-                            <Button x:Name="save_png" Content="Export to PNG"  Width="93"  Click="save_png_Click"/>
-                        </DockPanel>
-               </ToolBar>
-            </ToolBarTray>
-        </DockPanel>
+             mc:Ignorable="d"
+             d:DesignHeight="600" d:DesignWidth="920"
+             Background="{DynamicResource SurfaceBrush}">
+    <DockPanel LastChildFill="True">
+        <!-- Options & Actions Toolbar -->
+        <Border DockPanel.Dock="Top" Background="{DynamicResource SubtleSurfaceBrush}" BorderBrush="{DynamicResource BorderBrushLight}" BorderThickness="0,0,0,1" Padding="8,5">
+            <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="Scale:" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                <CheckBox IsChecked="{Binding XScaleLog}"
+                          IsEnabled="{Binding XScaleLogEnabled}"
+                          Content="Log X"
+                          Foreground="{DynamicResource TextPrimaryBrush}"
+                          ToolTip="Toggle logarithmic X-axis (requires strictly positive X values)"
+                          VerticalAlignment="Center"
+                          Margin="0,0,10,0" />
+                <CheckBox IsChecked="{Binding YScaleLog}"
+                          IsEnabled="{Binding YScaleLogEnabled}"
+                          Content="Log Y"
+                          Foreground="{DynamicResource TextPrimaryBrush}"
+                          ToolTip="Toggle logarithmic Y-axis (requires strictly positive Y values)"
+                          VerticalAlignment="Center"
+                          Margin="0,0,12,0" />
+
+                <CheckBox IsChecked="{Binding ShowLegend}" Content="Legend" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                <CheckBox IsChecked="{Binding ShowGridlines}" Content="Grid" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                <CheckBox IsChecked="{Binding ShowMarkers}" Content="Markers" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                <CheckBox IsChecked="{Binding ShowCursors}" Content="Cursors (A/B)" FontWeight="SemiBold" Foreground="{DynamicResource PrimaryAccentBrush}" VerticalAlignment="Center" Margin="0,0,14,0" ToolTip="Enable dual measurement cursors with ΔX, ΔY, 1/ΔX frequency, and slope" />
+
+                <Button Content="Reset Zoom" Click="ResetZoom_Click" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,4,0" ToolTip="Reset pan and zoom to fit all traces" />
+                <Button Content="Copy Image" Click="CopyImage_Click" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,4,0" ToolTip="Copy plot image to clipboard" />
+                <Button Content="PNG" Click="ExportPng_Click" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,4,0" ToolTip="Export high-resolution PNG image" />
+                <Button Content="SVG" Click="ExportSvg_Click" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,4,0" ToolTip="Export scalable vector SVG" />
+                <Button Content="BMP" Click="ExportBmp_Click" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,4,0" ToolTip="Export bitmap image" />
+                <Button Content="CSV" Click="ExportCsv_Click" Style="{StaticResource SecondaryButtonStyle}" ToolTip="Export visible trace data to CSV" />
+            </WrapPanel>
+        </Border>
+
+        <!-- Dual Cursors Control & Readout Panel -->
+        <Border DockPanel.Dock="Top"
+                Background="{DynamicResource SurfaceBrush}"
+                BorderBrush="{DynamicResource BorderBrushLight}"
+                BorderThickness="0,0,0,1"
+                Padding="8,5"
+                Visibility="{Binding ShowCursors, Converter={StaticResource BoolToVisibilityConverter}}">
+            <StackPanel>
+                <WrapPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,4">
+                    <TextBlock Text="Trace:" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                    <ComboBox Width="170"
+                              ItemsSource="{Binding Series}"
+                              DisplayMemberPath="Name"
+                              SelectedIndex="{Binding SelectedCursorSeriesIndex, Mode=TwoWay}"
+                              VerticalAlignment="Center"
+                              Margin="0,0,10,0" />
+
+                    <TextBlock Text="Cursor A:" Foreground="#DC2626" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,4,0" />
+                    <Slider Width="110" Minimum="0" Maximum="1000" Value="{Binding CursorAPosition, Mode=TwoWay}" VerticalAlignment="Center" Margin="0,0,10,0" />
+
+                    <TextBlock Text="Cursor B:" Foreground="#2563EB" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,4,0" />
+                    <Slider Width="110" Minimum="0" Maximum="1000" Value="{Binding CursorBPosition, Mode=TwoWay}" VerticalAlignment="Center" Margin="0,0,10,0" />
+
+                    <Button Content="Snap Min/Max" Click="SnapMinMax_Click" Style="{StaticResource SecondaryButtonStyle}" Padding="7,2" FontSize="11.5" ToolTip="Snap Cursor A to minimum and Cursor B to maximum of active trace" />
+                </WrapPanel>
+
+                <WrapPanel Orientation="Horizontal" TextElement.FontFamily="Consolas" TextElement.FontSize="11.5">
+                    <TextBlock Text="A(" Foreground="#DC2626" FontWeight="Bold" />
+                    <TextBlock Text="{Binding CursorAX}" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock Text=", " Foreground="{DynamicResource TextMutedBrush}" />
+                    <TextBlock Text="{Binding CursorAY}" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock Text=")   " Foreground="#DC2626" FontWeight="Bold" />
+
+                    <TextBlock Text="B(" Foreground="#2563EB" FontWeight="Bold" />
+                    <TextBlock Text="{Binding CursorBX}" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock Text=", " Foreground="{DynamicResource TextMutedBrush}" />
+                    <TextBlock Text="{Binding CursorBY}" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock Text=")   " Foreground="#2563EB" FontWeight="Bold" />
+
+                    <TextBlock Text="ΔX=" Foreground="{DynamicResource TextMutedBrush}" />
+                    <TextBlock Text="{Binding DeltaX}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,10,0" />
+                    <TextBlock Text="ΔY=" Foreground="{DynamicResource TextMutedBrush}" />
+                    <TextBlock Text="{Binding DeltaY}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,10,0" />
+                    <TextBlock Text="1/|ΔX|=" Foreground="{DynamicResource TextMutedBrush}" />
+                    <TextBlock Text="{Binding InvDeltaX}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,10,0" />
+                    <TextBlock Text="Slope=" Foreground="{DynamicResource TextMutedBrush}" />
+                    <TextBlock Text="{Binding Slope}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                </WrapPanel>
+            </StackPanel>
+        </Border>
+
+        <!-- Waveform Statistics Footer Strip -->
+        <Border DockPanel.Dock="Bottom" Background="{DynamicResource SubtleSurfaceBrush}" BorderBrush="{DynamicResource BorderBrushLight}" BorderThickness="0,1,0,0" Padding="8,4">
+            <WrapPanel Orientation="Horizontal" TextElement.FontSize="11.5">
+                <TextBlock Text="Active Trace Stats  •  " FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                <TextBlock Text="Min: " Foreground="{DynamicResource TextMutedBrush}" />
+                <TextBlock Text="{Binding StatMin}" FontFamily="Consolas" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,12,0" />
+                <TextBlock Text="Max: " Foreground="{DynamicResource TextMutedBrush}" />
+                <TextBlock Text="{Binding StatMax}" FontFamily="Consolas" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,12,0" />
+                <TextBlock Text="Peak-to-Peak: " Foreground="{DynamicResource TextMutedBrush}" />
+                <TextBlock Text="{Binding StatPeakToPeak}" FontFamily="Consolas" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,12,0" />
+                <TextBlock Text="Avg: " Foreground="{DynamicResource TextMutedBrush}" />
+                <TextBlock Text="{Binding StatMean}" FontFamily="Consolas" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,12,0" />
+                <TextBlock Text="RMS: " Foreground="{DynamicResource TextMutedBrush}" />
+                <TextBlock Text="{Binding StatRms}" FontFamily="Consolas" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+            </WrapPanel>
+        </Border>
+
+        <!-- Plot Area + Trace Selector Sidebar -->
         <Grid>
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="4*" />
+                <ColumnDefinition Width="4*" MinWidth="260" />
                 <ColumnDefinition Width="5" />
-                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="220" MinWidth="150" />
             </Grid.ColumnDefinitions>
-            <Grid.RowDefinitions>
-                <RowDefinition Height="*"/>
-            </Grid.RowDefinitions>
-            <oxy:PlotView Grid.Column="0" Background="Azure" Name="plot" MinHeight="200" DockPanel.Dock="Bottom" Model="{Binding Path=OxyPlotModel, UpdateSourceTrigger=PropertyChanged}"/>
-            <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Stretch" />
-            <StackPanel Grid.Column="2" Grid.RowSpan="2">
-                <ItemsControl ItemsSource="{Binding Series}" Height="{Binding Path=ActualHeight,
-                       RelativeSource={RelativeSource FindAncestor, AncestorType=Grid}}">
-                    <ItemsControl.Template>
-                        <ControlTemplate TargetType="{x:Type ItemsControl}">
-                            <DockPanel>
-                                <Label FontSize="16" DockPanel.Dock="Top">
-                                    <WrapPanel Orientation="Horizontal">
-                                        <TextBlock Text="{Binding Count}"></TextBlock>
-                                        <TextBlock Text="{Binding CountLabel}"/>
-                                    </WrapPanel>
-                                </Label>
-                                <StackPanel Orientation="Horizontal" DockPanel.Dock="Top" >
-                                    <Button Click="Button_Click" Margin="5">
-                                        Unselect all
-                                    </Button>
-                                    <Button Click="Button2_Click" Margin="5">
-                                        Select all
-                                    </Button>
-                                </StackPanel>
-                                <ScrollViewer CanContentScroll="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
-                                    <ItemsPresenter></ItemsPresenter>
-                                </ScrollViewer>
-                            </DockPanel>
-                        </ControlTemplate>
-                    </ItemsControl.Template>
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <CheckBox IsChecked="{Binding Selected}">
-                                <WrapPanel Orientation="Horizontal">
-                                    <TextBlock Foreground="{Binding Brush}">●</TextBlock>
-                                    <TextBlock Text="{Binding Name}"></TextBlock>
-                                </WrapPanel>
-                            </CheckBox>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-            </StackPanel>
+
+            <oxy:PlotView Grid.Column="0"
+                          Background="White"
+                          Name="plot"
+                          MinHeight="220"
+                          Model="{Binding OxyPlotModel, UpdateSourceTrigger=PropertyChanged}" />
+
+            <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Stretch" Background="{DynamicResource BorderBrushLight}" />
+
+            <!-- Traces Sidebar -->
+            <Border Grid.Column="2" Background="{DynamicResource SubtleSurfaceBrush}" BorderBrush="{DynamicResource BorderBrushLight}" BorderThickness="1,0,0,0" Padding="8">
+                <DockPanel LastChildFill="True">
+                    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                            <TextBlock Text="{Binding Count}" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                            <TextBlock Text="{Binding CountLabel}" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                        </StackPanel>
+
+                        <TextBox Text="{Binding TraceFilter, UpdateSourceTrigger=PropertyChanged}"
+                                 Height="24"
+                                 VerticalContentAlignment="Center"
+                                 Margin="0,0,0,6"
+                                 ToolTip="Filter traces by name" />
+
+                        <StackPanel Orientation="Horizontal">
+                            <Button Content="Select all" Click="SelectAll_Click" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,6,0" Padding="7,2" FontSize="11.5" />
+                            <Button Content="Unselect all" Click="UnselectAll_Click" Style="{StaticResource SecondaryButtonStyle}" Padding="7,2" FontSize="11.5" />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+                        <ItemsControl ItemsSource="{Binding FilteredSeries}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <CheckBox IsChecked="{Binding Selected, Mode=TwoWay}" Margin="0,2">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Foreground="{Binding Brush}" Text="● " FontSize="13" VerticalAlignment="Center" />
+                                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                        </StackPanel>
+                                    </CheckBox>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
         </Grid>
     </DockPanel>
 </UserControl>

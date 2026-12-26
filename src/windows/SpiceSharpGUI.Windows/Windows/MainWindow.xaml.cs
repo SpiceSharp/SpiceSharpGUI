@@ -1,8 +1,12 @@
-﻿using Hammer.MDIContainer.Control;
+using Hammer.MDIContainer.Control;
 using SpiceSharpGUI.Windows.ViewModels;
+using System;
+using System.ComponentModel;
 using System.IO;
+using System.Linq;
 using System.Windows;
 using System.Windows.Forms;
+using System.Windows.Input;
 
 namespace SpiceSharpGUI.Windows.Windows
 {
@@ -11,79 +15,224 @@ namespace SpiceSharpGUI.Windows.Windows
     /// </summary>
     public partial class MainWindow : Window
     {
-        public MainWindow()
+        private readonly MainWindowViewModel _viewModel;
+        private int _cascadeOffsetIndex;
+
+        public MainWindow() : this(null)
+        {
+        }
+
+        public MainWindow(string[] startupArgs)
         {
             InitializeComponent();
 
-            this.DataContext = new MainWindowViewModel(Dispatcher);
+            _viewModel = new MainWindowViewModel(Dispatcher);
+            DataContext = _viewModel;
 
-            lblStatus.Text = "Working directory: " + Directory.GetCurrentDirectory();
+            MdiContainer.NewWindow += Container_NewWindow;
+            KeyDown += MainWindow_KeyDown;
 
-            this.MdiContainer.NewWindow += Container_NewWindow;
+            Loaded += (s, e) =>
+            {
+                if (startupArgs != null && startupArgs.Length > 0)
+                {
+                    foreach (var arg in startupArgs)
+                    {
+                        if (!string.IsNullOrWhiteSpace(arg) && File.Exists(arg))
+                        {
+                            _viewModel.OpenFile(arg);
+                        }
+                    }
+                }
+            };
         }
 
-        private void Container_NewWindow(object sender, System.EventArgs e)
+        private void MainWindow_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+        {
+            if (e.Key == Key.F1)
+            {
+                QuickReference_Click(sender, e);
+                e.Handled = true;
+            }
+            else if (e.Key == Key.C && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift))
+            {
+                Calculators_Click(sender, e);
+                e.Handled = true;
+            }
+        }
+
+        private void Container_NewWindow(object sender, EventArgs e)
         {
             var args = (MdiContainer.NewWindowEventArgs)e;
-            args.Window.Width = 650;
-            args.Window.Height = 500;
-            args.Window.Position(0, 0);
+            double containerWidth = MdiContainer.ActualWidth > 100 ? MdiContainer.ActualWidth : 1120;
+            double containerHeight = MdiContainer.ActualHeight > 100 ? MdiContainer.ActualHeight : 650;
+
+            double width = Math.Min(860, Math.Max(520, containerWidth - 60));
+            double height = Math.Min(580, Math.Max(380, containerHeight - 60));
+
+            int step = (_cascadeOffsetIndex++ % 7) * 28;
+            double left = Math.Min(step + 12, Math.Max(0, containerWidth - width));
+            double top = Math.Min(step + 12, Math.Max(0, containerHeight - height));
+
+            args.Window.Width = width;
+            args.Window.Height = height;
+            args.Window.Position(left, top);
         }
 
-        private void MenuItem_Click(object sender, RoutedEventArgs e)
+        private void MainWindow_DragOver(object sender, System.Windows.DragEventArgs e)
         {
-            AboutBox box = new AboutBox();
-            box.ShowDialog();
-        }
-
-        private void MenuItem_Click_1(object sender, RoutedEventArgs e)
-        {
-            using (var dialog = new FolderBrowserDialog())
+            if (e.Data.GetDataPresent(System.Windows.DataFormats.FileDrop))
             {
-                System.Windows.Forms.DialogResult result = dialog.ShowDialog();
+                e.Effects = System.Windows.DragDropEffects.Copy;
+            }
+            else
+            {
+                e.Effects = System.Windows.DragDropEffects.None;
+            }
+            e.Handled = true;
+        }
 
-                if (result == System.Windows.Forms.DialogResult.OK)
+        private void MainWindow_Drop(object sender, System.Windows.DragEventArgs e)
+        {
+            if (e.Data.GetDataPresent(System.Windows.DataFormats.FileDrop))
+            {
+                var files = e.Data.GetData(System.Windows.DataFormats.FileDrop) as string[];
+                if (files != null)
                 {
-                    Directory.SetCurrentDirectory(dialog.SelectedPath);
-
-                    lblStatus.Text = "Working directory: " + dialog.SelectedPath;
+                    foreach (var file in files.Where(File.Exists))
+                    {
+                        _viewModel.OpenFile(file);
+                    }
                 }
             }
         }
 
-        private void MenuItem_Click_2(object sender, RoutedEventArgs e)
+        private void MainWindow_Closing(object sender, CancelEventArgs e)
         {
-            var vm = (this.DataContext as MainWindowViewModel);
-
-            var container = this.MdiContainer;
-
-            double h = 0;
-            double totalHeight = container.ActualHeight;
-
-            foreach (var window in container.Windows)
+            if (!_viewModel.CanCloseApplication())
             {
-                window.Height = totalHeight / container.Windows.Count;
-                window.Width = container.ActualWidth;
-                window.Position(0, h);
-                h += window.Height;
+                e.Cancel = true;
+                return;
+            }
+
+            foreach (var res in _viewModel.Windows.OfType<NetlistResultWindowViewModel>())
+            {
+                res.Cancel();
             }
         }
 
-        private void MenuItem_Click_3(object sender, RoutedEventArgs e)
+        private void About_Click(object sender, RoutedEventArgs e)
         {
-            var vm = (this.DataContext as MainWindowViewModel);
+            var about = new AboutWindow();
+            about.ShowDialog();
+        }
 
-            var container = this.MdiContainer;
+        private void QuickReference_Click(object sender, RoutedEventArgs e)
+        {
+            var reference = new SpiceReferenceWindow();
+            reference.ShowDialog();
+        }
+
+        private void Calculators_Click(object sender, RoutedEventArgs e)
+        {
+            var calc = new CalculatorsWindow((title, netlist) => _viewModel.OpenGeneratedNetlist(title, netlist));
+            calc.ShowDialog();
+        }
+
+        private void SetWorkingDirectory_Click(object sender, RoutedEventArgs e)
+        {
+            using (var dialog = new FolderBrowserDialog())
+            {
+                dialog.SelectedPath = _viewModel.WorkingDirectory;
+                if (dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK)
+                {
+                    _viewModel.SetWorkingDirectory(dialog.SelectedPath);
+                }
+            }
+        }
+
+        private void Exit_Click(object sender, RoutedEventArgs e)
+        {
+            Close();
+        }
+
+        private void Cascade_Click(object sender, RoutedEventArgs e)
+        {
+            var windows = MdiContainer.Windows.ToList();
+            if (windows.Count == 0)
+            {
+                return;
+            }
+
+            double containerWidth = Math.Max(400, MdiContainer.ActualWidth);
+            double containerHeight = Math.Max(300, MdiContainer.ActualHeight);
+            double winWidth = Math.Max(460, containerWidth * 0.74);
+            double winHeight = Math.Max(340, containerHeight * 0.76);
+
+            for (int i = 0; i < windows.Count; i++)
+            {
+                var w = windows[i];
+                w.WindowState = WindowState.Normal;
+                w.Width = winWidth;
+                w.Height = winHeight;
+                double offset = (i % 8) * 28;
+                w.Position(offset, offset);
+            }
+        }
+
+        private void TileVertically_Click(object sender, RoutedEventArgs e)
+        {
+            var windows = MdiContainer.Windows.ToList();
+            if (windows.Count == 0)
+            {
+                return;
+            }
+
+            double totalHeight = MdiContainer.ActualHeight;
+            double totalWidth = MdiContainer.ActualWidth;
+            if (totalHeight <= 0 || totalWidth <= 0)
+            {
+                return;
+            }
+
+            double h = 0;
+            double eachHeight = totalHeight / windows.Count;
+
+            foreach (var window in windows)
+            {
+                window.WindowState = WindowState.Normal;
+                window.Height = eachHeight;
+                window.Width = totalWidth;
+                window.Position(0, h);
+                h += eachHeight;
+            }
+        }
+
+        private void TileHorizontally_Click(object sender, RoutedEventArgs e)
+        {
+            var windows = MdiContainer.Windows.ToList();
+            if (windows.Count == 0)
+            {
+                return;
+            }
+
+            double totalHeight = MdiContainer.ActualHeight;
+            double totalWidth = MdiContainer.ActualWidth;
+            if (totalHeight <= 0 || totalWidth <= 0)
+            {
+                return;
+            }
 
             double w = 0;
-            double totalWidth = container.ActualWidth;
+            double eachWidth = totalWidth / windows.Count;
 
-            foreach (var window in container.Windows)
+            foreach (var window in windows)
             {
-                window.Width = totalWidth / container.Windows.Count;
-                window.Height = container.ActualHeight;
+                window.WindowState = WindowState.Normal;
+                window.Width = eachWidth;
+                window.Height = totalHeight;
                 window.Position(w, 0);
-                w += window.Width;
+                w += eachWidth;
             }
         }
     }

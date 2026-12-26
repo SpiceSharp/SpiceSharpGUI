@@ -1,27 +1,15 @@
-﻿using SpiceSharpGUI.Windows.Windows;
+using SpiceSharpGUI.Windows.Windows;
 using SpiceSharpParser.ModelReaders.Netlist.Spice.Readers.Controls.Prints;
-using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.Data;
+using System.Globalization;
 using System.Linq;
 using System.Text;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Data;
-using System.Windows.Documents;
-using System.Windows.Input;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
-using System.Windows.Navigation;
-using System.Windows.Shapes;
 
 namespace SpiceSharpGUI.Windows.Controls
 {
-    /// <summary>
-    /// Interaction logic for PrintControl.xaml
-    /// </summary>
     public partial class PrintControl : UserControl
     {
         public Print Print { get; }
@@ -34,30 +22,53 @@ namespace SpiceSharpGUI.Windows.Controls
 
         public void DataBind()
         {
-            this.Title.Content = $"{ Print.Name } ";
+            if (Print == null) return;
+            Title.Text = Print.Name ?? "Print";
+            int rowCount = Print.Rows?.Count ?? 0;
+            RowCountLabel.Text = $"({rowCount} {(rowCount == 1 ? "row" : "rows")})";
             Bind(Print.ColumnNames.ToArray(), Print.Rows);
         }
 
-        void Bind(string[] newColumnNames, List<Row> rows)
+        private void Bind(string[] newColumnNames, List<Row> rows)
         {
             var data = new DataTable();
 
-            foreach (string name in newColumnNames)
+            for (int i = 0; i < newColumnNames.Length; i++)
             {
-                data.Columns.Add(name);
+                string colName = string.IsNullOrWhiteSpace(newColumnNames[i]) ? $"Col{i + 1}" : newColumnNames[i];
+                if (data.Columns.Contains(colName))
+                {
+                    colName = $"{colName}_{i + 1}";
+                }
+                data.Columns.Add(colName);
             }
 
-            foreach (var row in rows)
+            if (rows != null)
             {
-                data.Rows.Add(row.Columns.Select(c => (object)c).ToArray());
+                foreach (var row in rows)
+                {
+                    data.Rows.Add(row.Columns.Select(c => (object)c).ToArray());
+                }
             }
 
-            this.dataGrid.ItemsSource = data.DefaultView;
+            dataGrid.ItemsSource = data.DefaultView;
         }
 
-        private void Button_Click(object sender, RoutedEventArgs e)
+        private void CopyTable_Click(object sender, RoutedEventArgs e)
         {
-            var window = new CsvExport(this.Print);
+            if (Print == null) return;
+            var sb = new StringBuilder();
+            sb.AppendLine(string.Join("\t", Print.ColumnNames));
+            foreach (var row in Print.Rows)
+            {
+                sb.AppendLine(string.Join("\t", row.Columns.Select(c => c.ToString("G12", CultureInfo.InvariantCulture))));
+            }
+            Clipboard.SetText(sb.ToString());
+        }
+
+        private void ExportCsv_Click(object sender, RoutedEventArgs e)
+        {
+            var window = new CsvExport(Print);
             window.ShowDialog();
         }
     }

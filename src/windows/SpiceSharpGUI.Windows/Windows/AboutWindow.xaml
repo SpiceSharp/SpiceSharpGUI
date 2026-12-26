@@ -1,0 +1,26 @@
+<Window x:Class="SpiceSharpGUI.Windows.Windows.AboutWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="About SpiceSharpGUI"
+        Width="460"
+        SizeToContent="Height"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner"
+        Background="#F8FAFC">
+    <StackPanel Margin="20">
+        <TextBlock Text="SpiceSharpGUI" FontSize="20" FontWeight="Bold" Foreground="#1E293B" />
+        <TextBlock Name="txtVersion" FontSize="12" Foreground="#64748B" Margin="0,2,0,12" />
+
+        <Border Background="White" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="4" Padding="12" Margin="0,0,0,14">
+            <StackPanel>
+                <TextBlock TextWrapping="Wrap" Foreground="#334155" LineHeight="18">
+                    SPICE circuit simulation environment for Windows built on SpiceSharp, SpiceSharpParser, SpiceSharpBehavioral, and SpiceSharpParser.CustomComponents.
+                </TextBlock>
+                <TextBlock Text="Libraries:" FontWeight="SemiBold" Foreground="#1E293B" Margin="0,10,0,4" />
+                <TextBlock Name="txtLibraries" TextWrapping="Wrap" FontFamily="Consolas" FontSize="11" Foreground="#475569" />
+            </StackPanel>
+        </Border>
+
+        <Button Content="Close" Width="84" HorizontalAlignment="Right" Style="{StaticResource PrimaryButtonStyle}" IsDefault="True" IsCancel="True" />
+    </StackPanel>
+</Window>

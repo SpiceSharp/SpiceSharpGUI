@@ -1,5 +1,6 @@
-﻿using Microsoft.Win32;
+using Microsoft.Win32;
 using SpiceSharpParser.ModelReaders.Netlist.Spice.Readers.Controls.Prints;
+using System;
 using System.Windows;
 
 namespace SpiceSharpGUI.Windows.Windows
@@ -15,29 +16,56 @@ namespace SpiceSharpGUI.Windows.Windows
         {
             Print = print;
             InitializeComponent();
+            var mainWindow = Application.Current?.MainWindow;
+            if (mainWindow != null && mainWindow.IsLoaded && mainWindow != this)
+            {
+                Owner = mainWindow;
+            }
         }
 
-        private void Button_Click(object sender, RoutedEventArgs e)
+        private void Export_Click(object sender, RoutedEventArgs e)
         {
-            SaveFileDialog dialog = new SaveFileDialog()
+            if (string.IsNullOrEmpty(txtColumnSeparator.Text))
             {
-                Filter = "CSV files (*.csv)|*.csv|All files (*.*)|*.*"
+                MessageBox.Show("Please specify a column separator.", "SpiceSharpGUI", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            if (string.IsNullOrEmpty(txtDecimalSeparator.Text))
+            {
+                MessageBox.Show("Please specify a decimal separator.", "SpiceSharpGUI", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            var dialog = new SaveFileDialog
+            {
+                Filter = "CSV files (*.csv)|*.csv|All files (*.*)|*.*",
+                FileName = $"{SanitizeFileName(Print?.Name ?? "print")}.csv"
             };
 
             if (dialog.ShowDialog() == true)
             {
-                Print.ToCsv(dialog.FileName, this.columns_seprator.Text, this.decimal_seprator.Text, this.header.IsChecked);
-                MessageBox.Show("Zapisano");
-                Close();
+                try
+                {
+                    Print.ToCsv(dialog.FileName, txtColumnSeparator.Text, txtDecimalSeparator.Text, chkHeader.IsChecked);
+                    MessageBox.Show($"Exported CSV to:\n{dialog.FileName}", "SpiceSharpGUI", MessageBoxButton.OK, MessageBoxImage.Information);
+                    DialogResult = true;
+                    Close();
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show($"CSV export failed:\n{ex.Message}", "SpiceSharpGUI", MessageBoxButton.OK, MessageBoxImage.Error);
+                }
             }
         }
 
-        private void Window_Loaded(object sender, RoutedEventArgs e)
+        private static string SanitizeFileName(string name)
         {
-            Application app = Application.Current;
-            Window mainWindow = app.MainWindow;
-            this.Left = mainWindow.Left + (mainWindow.Width - this.ActualWidth) / 2;
-            this.Top = mainWindow.Top + (mainWindow.Height - this.ActualHeight) / 2;
+            foreach (var c in System.IO.Path.GetInvalidFileNameChars())
+            {
+                name = name.Replace(c, '_');
+            }
+            return string.IsNullOrWhiteSpace(name) ? "print" : name.Trim();
         }
     }
 }

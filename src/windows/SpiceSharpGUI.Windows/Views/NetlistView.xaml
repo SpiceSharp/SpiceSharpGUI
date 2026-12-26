@@ -1,86 +1,254 @@
-﻿<UserControl x:Class="SpiceSharpGUI.Windows.Views.NetlistView"
-        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-        xmlns:s="clr-namespace:System;assembly=mscorlib"
-        xmlns:local="clr-namespace:SpiceSharpGUI.Windows"
+<UserControl x:Class="SpiceSharpGUI.Windows.Views.NetlistView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:xctk="http://schemas.xceed.com/wpf/xaml/toolkit"
+             xmlns:avalonEdit="http://icsharpcode.net/sharpdevelop/avalonedit"
              mc:Ignorable="d"
-        d:DesignHeight="600" d:DesignWidth="1031.762">
+             d:DesignHeight="600" d:DesignWidth="980"
+             Background="{DynamicResource SurfaceBrush}">
     <DockPanel LastChildFill="True">
-       
-        <ToolBarTray DockPanel.Dock="Top">
-            <ToolBar>
-                <Button Command="{Binding RunSimulation}" ToolTip="Runs simulation." FontWeight="Bold">
-                    Run ☇
+        <!-- Row 1: Action & Editor Toolbar -->
+        <Border DockPanel.Dock="Top" Background="{DynamicResource SubtleSurfaceBrush}" BorderBrush="{DynamicResource BorderBrushLight}" BorderThickness="0,0,0,1" Padding="6,4">
+            <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Button Command="{Binding RunSimulation}"
+                        Style="{StaticResource PrimaryButtonStyle}"
+                        ToolTip="Run SPICE simulation (F5)"
+                        Margin="0,0,4,0">
+                    ▶ Run
                 </Button>
-                <Button Command="{Binding ParseCommand}" ToolTip="Parse">
+                <Button Command="{Binding ParseCommand}"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        ToolTip="Parse netlist syntax (Ctrl+Shift+P)"
+                        Margin="0,0,4,0">
                     Parse
                 </Button>
-                <Button Command="{Binding ValidateCommand}" ToolTip="Validate">
+                <Button Command="{Binding ValidateCommand}"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        ToolTip="Parse and validate circuit topology (Ctrl+Shift+V)"
+                        Margin="0,0,8,0">
                     Validate
                 </Button>
-                <Separator/>
-                <Label>Max degree of parallelism</Label>
-                <Slider Name="slValue2" Value="{Binding MaxDegreeOfParallelism}" Width="48" TickFrequency="1" Minimum="1" Maximum="12" IsSnapToTickEnabled="True" TickPlacement="BottomRight" VerticalAlignment="Top"/>
-                <TextBox Text="{Binding ElementName=slValue2, Path=Value, UpdateSourceTrigger=PropertyChanged}" DockPanel.Dock="Right" TextAlignment="Right" Width="40" />
-                <Separator/>
-            </ToolBar>
-        </ToolBarTray>
-       
-        <ToolBarTray DockPanel.Dock="Top">
-            <ToolBar>
-                <Separator />
-                <Label>Netlist random seed</Label>
-                <xctk:IntegerUpDown Width="70" Minimum="0" Name="randomSeed" Value="{Binding RandomSeed}" />
-                <Separator />
-                <Grid>
-                    <CheckBox Name="hasTitle" IsChecked="{Binding HasTitle, Mode=TwoWay}" Margin="12,7,-12.2,-7.4" >
-                        First line of netlist is title
-                    </CheckBox>
-                </Grid>
-                <Separator Margin="20, 10"/>
-                <Label>
-                    External files encoding
-                </Label>
-                <ComboBox Width="120" SelectedIndex="{Binding SelectedEncoding}">
-                    <ComboBoxItem IsSelected="True">ANSI</ComboBoxItem>
+
+                <Button Name="btnInsertSnippet"
+                        Content="Insert ▾"
+                        Click="InsertSnippet_Click"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        ToolTip="Insert a SPICE component, analysis, or measurement snippet"
+                        Margin="0,0,4,0" />
+                <Button Content="Format"
+                        Click="FormatNetlist_Click"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        ToolTip="Clean indentation and spacing (Ctrl+Shift+F)"
+                        Margin="0,0,8,0" />
+
+                <Button Command="ApplicationCommands.Undo"
+                        CommandTarget="{Binding ElementName=txtNetlist, Path=TextArea}"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        ToolTip="Undo (Ctrl+Z)"
+                        Margin="0,0,3,0">
+                    Undo
+                </Button>
+                <Button Command="ApplicationCommands.Redo"
+                        CommandTarget="{Binding ElementName=txtNetlist, Path=TextArea}"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        ToolTip="Redo (Ctrl+Y)"
+                        Margin="0,0,8,0">
+                    Redo
+                </Button>
+
+                <Button Click="ToggleComment_Click"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        ToolTip="Toggle SPICE comment (*) on selected lines (Ctrl+/)"
+                        Margin="0,0,8,0">
+                    * Comment
+                </Button>
+
+                <CheckBox IsChecked="{Binding ShowOutline, Mode=TwoWay}"
+                          Content="Outline"
+                          Foreground="{DynamicResource TextPrimaryBrush}"
+                          VerticalAlignment="Center"
+                          Margin="0,0,8,0"
+                          ToolTip="Show/hide live netlist structure outline" />
+
+                <CheckBox Name="chkWordWrap"
+                          Content="Wrap"
+                          Foreground="{DynamicResource TextPrimaryBrush}"
+                          VerticalAlignment="Center"
+                          Checked="WordWrap_Changed"
+                          Unchecked="WordWrap_Changed"
+                          Margin="0,0,8,0" />
+
+                <Button Content="A-" Click="ZoomOut_Click" Style="{StaticResource SecondaryButtonStyle}" ToolTip="Decrease editor font size" Margin="0,0,2,0" Padding="6,2" />
+                <Button Content="A+" Click="ZoomIn_Click" Style="{StaticResource SecondaryButtonStyle}" ToolTip="Increase editor font size" Padding="6,2" />
+            </WrapPanel>
+        </Border>
+
+        <!-- Row 2: Simulation Options Bar -->
+        <Border DockPanel.Dock="Top" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrushLight}" BorderThickness="0,0,0,1" Padding="6,4">
+            <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="Compatibility:" VerticalAlignment="Center" Foreground="{DynamicResource TextMutedBrush}" Margin="2,0,4,0" />
+                <ComboBox Width="120" SelectedIndex="{Binding SelectedCompatibility}" VerticalAlignment="Center" Margin="0,0,10,0">
+                    <ComboBoxItem>Standard / Spice3f5</ComboBoxItem>
+                    <ComboBoxItem>LTspice</ComboBoxItem>
+                    <ComboBoxItem>PSpice</ComboBoxItem>
+                </ComboBox>
+
+                <TextBlock Text="Encoding:" VerticalAlignment="Center" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,4,0" />
+                <ComboBox Width="96" SelectedIndex="{Binding SelectedEncoding}" VerticalAlignment="Center" Margin="0,0,10,0">
+                    <ComboBoxItem>ANSI</ComboBoxItem>
                     <ComboBoxItem>UTF-8</ComboBoxItem>
                     <ComboBoxItem>UTF-16 LE</ComboBoxItem>
                     <ComboBoxItem>UTF-16 BE</ComboBoxItem>
-                    <ComboBoxItem>UTF-7</ComboBoxItem>
+                    <ComboBoxItem>ASCII</ComboBoxItem>
                 </ComboBox>
-                <Separator Margin="20, 10"/>
-                <Label>
-                    Compatiblity mode
-                </Label>
-                <ComboBox Width="120" SelectedIndex="{Binding SelectedCompatiblity}">
-                    <ComboBoxItem IsSelected="True">None/Spice3f5</ComboBoxItem>
-                    <ComboBoxItem>LTSpice</ComboBoxItem>
-                    <ComboBoxItem>PSpice</ComboBoxItem>
-                </ComboBox>
-            </ToolBar>
-        </ToolBarTray>
-        <ToolBarTray DockPanel.Dock="Top">
-            <ToolBar>
-                <Button Command="ApplicationCommands.Cut" CommandTarget="{Binding ElementName=txtNetlist, Path=TextArea}" ToolTip="Cut selection to Windows Clipboard.">
-                    Cut
-                </Button>
-                <Button Command="ApplicationCommands.Copy" CommandTarget="{Binding ElementName=txtNetlist, Path=TextArea}" ToolTip="Copy selection to Windows Clipboard.">
-                    Copy
-                </Button>
-                <Button Command="ApplicationCommands.Paste" CommandTarget="{Binding ElementName=txtNetlist, Path=TextArea}" ToolTip="Paste from Windows Clipboard.">
-                    Paste
-                </Button>
-            </ToolBar>
-        </ToolBarTray>
-        <avalonEdit:TextEditor
-                            xmlns:avalonEdit="http://icsharpcode.net/sharpdevelop/avalonedit"
-                            Name="txtNetlist"
-                            IsReadOnly="false"
-                            ShowLineNumbers="True"
-                            FontFamily="Consolas"
-                            FontSize="10pt"/>
+
+                <TextBlock Text="Random seed:" VerticalAlignment="Center" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,4,0" />
+                <xctk:IntegerUpDown Width="68" Minimum="0" Name="randomSeed" Value="{Binding RandomSeed}" VerticalAlignment="Center" Margin="0,0,10,0" ToolTip="Optional deterministic seed for Monte Carlo functions" />
+
+                <CheckBox Name="hasTitle"
+                          IsChecked="{Binding HasTitle, Mode=TwoWay}"
+                          Content="First line is title"
+                          Foreground="{DynamicResource TextPrimaryBrush}"
+                          VerticalAlignment="Center"
+                          Margin="0,0,12,0" />
+
+                <TextBlock Text="Threads:" VerticalAlignment="Center" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,4,0" />
+                <Slider Name="slParallel"
+                        Value="{Binding MaxDegreeOfParallelism}"
+                        Width="64"
+                        TickFrequency="1"
+                        Minimum="1"
+                        Maximum="{Binding MaxParallelismLimit}"
+                        IsSnapToTickEnabled="True"
+                        VerticalAlignment="Center"
+                        Margin="0,0,4,0"
+                        ToolTip="Max degree of parallelism for stepped / multi-simulation runs" />
+                <TextBlock Text="{Binding ElementName=slParallel, Path=Value}"
+                           VerticalAlignment="Center"
+                           FontWeight="SemiBold"
+                           MinWidth="18"
+                           Foreground="{DynamicResource TextPrimaryBrush}" />
+            </WrapPanel>
+        </Border>
+
+        <!-- Editor Status Bar -->
+        <Border DockPanel.Dock="Bottom" Background="{DynamicResource GridHeaderBgBrush}" BorderBrush="{DynamicResource BorderBrushLight}" BorderThickness="0,1,0,0" Padding="8,3">
+            <DockPanel LastChildFill="True">
+                <TextBlock DockPanel.Dock="Right" Text="{Binding CaretPositionText}" Foreground="{DynamicResource TextMutedBrush}" FontFamily="Consolas" FontSize="11" />
+                <TextBlock DockPanel.Dock="Right" Text="Ctrl+Space: Auto-complete   •   " Foreground="{DynamicResource TextMutedBrush}" FontSize="11" Margin="0,0,8,0" />
+                <TextBlock Text="{Binding ValidationSummary}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11.5" TextTrimming="CharacterEllipsis" />
+            </DockPanel>
+        </Border>
+
+        <!-- Collapsible Diagnostics Panel -->
+        <Border DockPanel.Dock="Bottom"
+                BorderBrush="{DynamicResource BorderBrushLight}"
+                BorderThickness="0,1,0,0"
+                Background="{DynamicResource SurfaceBrush}"
+                Visibility="{Binding IsDiagnosticsVisible, Converter={StaticResource BoolToVisibilityConverter}}"
+                MaxHeight="170">
+            <DockPanel>
+                <Border DockPanel.Dock="Top" Background="{DynamicResource DiagHeaderBgBrush}" BorderBrush="{DynamicResource BorderBrushLight}" BorderThickness="0,0,0,1" Padding="8,3">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right"
+                                Content="Hide"
+                                Command="{Binding ClearDiagnosticsCommand}"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                Padding="6,1"
+                                FontSize="11" />
+                        <TextBlock Text="Diagnostics (double-click a row to jump to line)" FontWeight="SemiBold" FontSize="11.5" Foreground="{DynamicResource DiagHeaderFgBrush}" VerticalAlignment="Center" />
+                    </DockPanel>
+                </Border>
+                <DataGrid Name="dgDiagnostics"
+                          ItemsSource="{Binding Diagnostics}"
+                          AutoGenerateColumns="False"
+                          IsReadOnly="True"
+                          SelectionMode="Single"
+                          BorderThickness="0"
+                          MouseDoubleClick="Diagnostics_MouseDoubleClick">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Severity" Binding="{Binding Severity}" Width="75" />
+                        <DataGridTextColumn Header="Source" Binding="{Binding Source}" Width="90" />
+                        <DataGridTextColumn Header="Location" Binding="{Binding Location}" Width="95" />
+                        <DataGridTextColumn Header="Message" Binding="{Binding Message}" Width="*" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </DockPanel>
+        </Border>
+
+        <!-- Editor + Optional Live Outline Sidebar -->
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" MinWidth="260" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <avalonEdit:TextEditor Grid.Column="0"
+                                   Name="txtNetlist"
+                                   IsReadOnly="False"
+                                   ShowLineNumbers="True"
+                                   FontFamily="Consolas"
+                                   FontSize="13"
+                                   Background="{DynamicResource EditorBgBrush}"
+                                   Foreground="{DynamicResource EditorFgBrush}"
+                                   HorizontalScrollBarVisibility="Auto"
+                                   VerticalScrollBarVisibility="Auto"
+                                   LineNumbersForeground="#94A3B8"
+                                   PreviewMouseWheel="TxtNetlist_PreviewMouseWheel"
+                                   PreviewKeyDown="TxtNetlist_PreviewKeyDown" />
+
+            <GridSplitter Grid.Column="1"
+                          Width="4"
+                          HorizontalAlignment="Stretch"
+                          Background="{DynamicResource BorderBrushLight}"
+                          Visibility="{Binding ShowOutline, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+            <!-- Live Netlist Outline Panel -->
+            <Border Grid.Column="2"
+                    Width="215"
+                    Background="{DynamicResource SubtleSurfaceBrush}"
+                    BorderBrush="{DynamicResource BorderBrushLight}"
+                    BorderThickness="1,0,0,0"
+                    Visibility="{Binding ShowOutline, Converter={StaticResource BoolToVisibilityConverter}}">
+                <DockPanel>
+                    <Border DockPanel.Dock="Top" Background="{DynamicResource GridHeaderBgBrush}" BorderBrush="{DynamicResource BorderBrushLight}" BorderThickness="0,0,0,1" Padding="8,4">
+                        <TextBlock Text="Netlist Outline" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    </Border>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="4">
+                        <ItemsControl ItemsSource="{Binding OutlineGroups}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Expander Header="{Binding DisplayHeader}" IsExpanded="True" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" FontSize="11.5" Margin="0,2">
+                                        <ItemsControl ItemsSource="{Binding Items}" Margin="6,2,0,2">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Button Click="OutlineItem_Click"
+                                                            Tag="{Binding}"
+                                                            HorizontalContentAlignment="Left"
+                                                            Background="Transparent"
+                                                            BorderThickness="0"
+                                                            Padding="4,2"
+                                                            Cursor="Hand"
+                                                            ToolTip="{Binding Display}">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <TextBlock Text="{Binding Name}" FontFamily="Consolas" FontWeight="SemiBold" FontSize="11.5" Foreground="{DynamicResource PrimaryAccentBrush}" />
+                                                            <TextBlock Text="  " />
+                                                            <TextBlock Text="{Binding Detail}" FontWeight="Normal" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" TextTrimming="CharacterEllipsis" MaxWidth="120" />
+                                                        </StackPanel>
+                                                    </Button>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </Expander>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+        </Grid>
     </DockPanel>
 </UserControl>

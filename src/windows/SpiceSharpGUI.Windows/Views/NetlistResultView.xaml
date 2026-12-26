@@ -1,104 +1,310 @@
-﻿<UserControl xmlns:Controls="clr-namespace:SpiceSharpGUI.Windows.Controls"  x:Class="SpiceSharpGUI.Windows.Views.NetlistResultView"
-        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-        xmlns:local="clr-namespace:SpiceSharpGUI.Windows.Views"
-        mc:Ignorable="d"
-        d:DesignHeight="600" d:DesignWidth="600">
+<UserControl x:Class="SpiceSharpGUI.Windows.Views.NetlistResultView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:avalonEdit="http://icsharpcode.net/sharpdevelop/avalonedit"
+             xmlns:oxy="http://oxyplot.org/wpf"
+             mc:Ignorable="d"
+             d:DesignHeight="620" d:DesignWidth="820"
+             Background="{DynamicResource SurfaceBrush}">
     <DockPanel LastChildFill="True">
-        <StatusBar Width="Auto" DockPanel.Dock="Bottom" Height="20">
-            <StatusBarItem>
-                <TextBlock Name="lblStatus" Text="{Binding Status}" />
-            </StatusBarItem>
-        </StatusBar>
-        <TabControl Name="Tabs" DockPanel.Dock="Top">
+        <!-- Top Action / Progress Bar -->
+        <Border DockPanel.Dock="Top" Background="{DynamicResource SubtleSurfaceBrush}" BorderBrush="{DynamicResource BorderBrushLight}" BorderThickness="0,0,0,1" Padding="8,5">
+            <DockPanel LastChildFill="True">
+                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+                    <Button Content="↻ Re-run"
+                            Command="{Binding RerunCommand}"
+                            Style="{StaticResource PrimaryButtonStyle}"
+                            Margin="0,0,6,0"
+                            ToolTip="Re-run this simulation" />
+                    <Button Content="■ Cancel"
+                            Command="{Binding CancelCommand}"
+                            Style="{StaticResource DangerButtonStyle}"
+                            Visibility="{Binding IsRunning, Converter={StaticResource BoolToVisibilityConverter}}"
+                            Margin="0,0,10,0"
+                            ToolTip="Cancel running simulations" />
+                </StackPanel>
+
+                <ProgressBar DockPanel.Dock="Right"
+                             Width="140"
+                             Height="14"
+                             IsIndeterminate="True"
+                             VerticalAlignment="Center"
+                             Visibility="{Binding IsRunning, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+                <TextBlock Text="{Binding Status}"
+                           VerticalAlignment="Center"
+                           Foreground="{DynamicResource TextPrimaryBrush}"
+                           FontWeight="SemiBold"
+                           Margin="6,0" />
+            </DockPanel>
+        </Border>
+
+        <!-- Result Tabs -->
+        <TabControl Name="Tabs" SelectedIndex="{Binding SelectedTabIndex}" Padding="0" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrushLight}">
+            <!-- 0: Netlist -->
             <TabItem Header="Netlist">
-                <DockPanel Height="Auto" Name="NetlistPanel" Width="Auto" >
-                    <avalonEdit:TextEditor
-                            xmlns:avalonEdit="http://icsharpcode.net/sharpdevelop/avalonedit"
-                            Name="txtNetlist"
-                            IsReadOnly="true"
-                            ShowLineNumbers="True"
-                            FontFamily="Consolas"
-                            FontSize="10pt"/>
-                </DockPanel>
+                <avalonEdit:TextEditor Name="txtNetlist"
+                                       IsReadOnly="True"
+                                       ShowLineNumbers="True"
+                                       FontFamily="Consolas"
+                                       FontSize="12.5"
+                                       Background="{DynamicResource EditorBgBrush}"
+                                       Foreground="{DynamicResource EditorFgBrush}"
+                                       LineNumbersForeground="#94A3B8" />
             </TabItem>
-            <TabItem Name="LogsTab" Header="Logs">
-                <DockPanel Height="Auto" Name="WarningsPanel" Width="Auto" >
-                    <TextBox Name="txtLogs" IsReadOnly="True" Text="{Binding Logs}" ScrollViewer.VerticalScrollBarVisibility="Visible" AcceptsReturn="True" />
-                </DockPanel>
+
+            <!-- 1: Logs & Diagnostics -->
+            <TabItem Header="{Binding LogsTabHeader}">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Structured Diagnostics Table -->
+                    <Expander Grid.Row="0" Header="Diagnostics" IsExpanded="True" Margin="6,6,6,0">
+                        <DataGrid ItemsSource="{Binding Diagnostics}"
+                                  AutoGenerateColumns="False"
+                                  IsReadOnly="True"
+                                  MaxHeight="180"
+                                  Margin="0,4,0,0">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Severity" Binding="{Binding Severity}" Width="75" />
+                                <DataGridTextColumn Header="Source" Binding="{Binding Source}" Width="110" />
+                                <DataGridTextColumn Header="Location" Binding="{Binding Location}" Width="90" />
+                                <DataGridTextColumn Header="Message" Binding="{Binding Message}" Width="*" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Expander>
+
+                    <!-- Raw Execution Log -->
+                    <DockPanel Grid.Row="1" Margin="6">
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+                            <Button DockPanel.Dock="Right" Content="Copy Logs" Style="{StaticResource SecondaryButtonStyle}" Click="CopyLogs_Click" />
+                            <TextBlock Text="Execution Log" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="#334155" />
+                        </DockPanel>
+                        <TextBox Name="txtLogs"
+                                 IsReadOnly="True"
+                                 Text="{Binding Logs, Mode=OneWay}"
+                                 FontFamily="Consolas"
+                                 FontSize="12"
+                                 Background="#F8FAFC"
+                                 ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                                 AcceptsReturn="True" />
+                    </DockPanel>
+                </Grid>
             </TabItem>
-            <TabItem Name="PrintsTab" Header="Prints" >
+
+            <!-- 2: Plots -->
+            <TabItem Header="{Binding PlotsTabHeader}" IsEnabled="{Binding PlotsEnabled}">
+                <TabControl Name="PlotsTabs"
+                            ItemsSource="{Binding Plots.Items}"
+                            SelectedItem="{Binding Plots.Selected, Mode=TwoWay}">
+                    <TabControl.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding Header}" />
+                        </DataTemplate>
+                    </TabControl.ItemTemplate>
+                    <TabControl.ContentTemplate>
+                        <DataTemplate>
+                            <ContentControl Content="{Binding Content}" />
+                        </DataTemplate>
+                    </TabControl.ContentTemplate>
+                </TabControl>
+            </TabItem>
+
+            <!-- 3: Prints -->
+            <TabItem Header="{Binding PrintsTabHeader}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Background="#F8FAFC">
                     <ItemsControl ItemsSource="{Binding Prints}">
-                        <ItemsControl.Template>
-                            <ControlTemplate>
-                                <ScrollViewer x:Name="ScrollViewer" Padding="{TemplateBinding Padding}">
-                                    <ItemsPresenter />
-                                </ScrollViewer>
-                            </ControlTemplate>
-                    </ItemsControl.Template>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <ContentControl Content="{Binding}" />
-                                </Grid>
+                                <ContentControl Content="{Binding}" Margin="10" />
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
-                        <ItemsControl.ItemContainerStyle>
-                            <Style>
-                                <Setter Property="FrameworkElement.Margin" Value="20"/>
-                            </Style>
-                        </ItemsControl.ItemContainerStyle>
                     </ItemsControl>
-            </TabItem>
-            <TabItem Header="Plots" Name="PlotsTab">
-                <TabItem.Style>
-                    <Style TargetType="{x:Type TabItem}">
-                        <Setter Property="IsEnabled" Value="{Binding PlotsEnabled}"/>
-                    </Style>
-                </TabItem.Style>
-                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
-                    <TabControl Name="PlotsTabs" ItemsSource="{Binding Path=Plots.Items}" SelectedItem="{Binding Path=Plots.Selected}">
-                        <TabControl.ItemTemplate>
-                            <DataTemplate>
-                                <TextBlock Text="{Binding Header}"></TextBlock>
-                            </DataTemplate>
-                        </TabControl.ItemTemplate>
-                        <TabControl.ContentTemplate>
-                            <DataTemplate>
-                                <ContentControl Content="{Binding Content}" />
-                            </DataTemplate>
-                        </TabControl.ContentTemplate>
-                    </TabControl>
                 </ScrollViewer>
             </TabItem>
-            <TabItem Header="Simulation statistics">
-                    <DataGrid
-                      ItemsSource="{Binding Stats}"
-                      IsReadOnly="True"
-                      IsTextSearchEnabled="True"
-                      SelectionUnit="CellOrRowHeader"
-                      ClipboardCopyMode="IncludeHeader"
-                      HorizontalScrollBarVisibility="Auto"
-                      VerticalScrollBarVisibility="Auto"
-                      HorizontalAlignment="Stretch">
+
+            <!-- 4: Measurements (.MEAS) -->
+            <TabItem Header="{Binding MeasurementsTabHeader}">
+                <DockPanel Margin="8">
+                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+                        <Button Content="Export to CSV..." Style="{StaticResource SecondaryButtonStyle}" Click="ExportMeasurementsCsv_Click" Margin="0,0,6,0" />
+                        <Button Content="Copy Table" Style="{StaticResource SecondaryButtonStyle}" Click="CopyMeasurements_Click" />
+                    </StackPanel>
+                    <DataGrid Name="dgMeasurements"
+                              ItemsSource="{Binding Measurements}"
+                              AutoGenerateColumns="False"
+                              IsReadOnly="True"
+                              ClipboardCopyMode="IncludeHeader">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Simulation" Binding="{Binding Simulation}" Width="140" />
+                            <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="150" />
+                            <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="90" />
+                            <DataGridTextColumn Header="Formatted" Binding="{Binding FormattedValue}" Width="130" />
+                            <DataGridTextColumn Header="Raw Value" Binding="{Binding Value}" Width="160" />
+                            <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="80" />
+                        </DataGrid.Columns>
                     </DataGrid>
+                </DockPanel>
             </TabItem>
-            <TabItem Header="Summary statistics">
-                <DataGrid
-                      ItemsSource="{Binding SummaryStats}"
-                      IsReadOnly="True"
-                      IsTextSearchEnabled="True"
-                      SelectionUnit="CellOrRowHeader"
-                      ClipboardCopyMode="IncludeHeader"
-                      HorizontalScrollBarVisibility="Auto"
-                      VerticalScrollBarVisibility="Auto"
-                      HorizontalAlignment="Stretch">
-                </DataGrid>
+
+            <!-- 5: Fourier (.FOUR) -->
+            <TabItem Header="{Binding FourierTabHeader}">
+                <DockPanel Margin="8">
+                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+                        <TextBlock Text="Analysis:" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{DynamicResource TextMutedBrush}" />
+                        <ComboBox Width="280"
+                                  ItemsSource="{Binding FourierAnalyses}"
+                                  SelectedItem="{Binding SelectedFourier}"
+                                  DisplayMemberPath="Header"
+                                  Margin="0,0,12,0" />
+                        <Button Content="Export Harmonics CSV..." Style="{StaticResource SecondaryButtonStyle}" Click="ExportFourierCsv_Click" />
+                    </StackPanel>
+
+                    <Border DockPanel.Dock="Top" Background="{DynamicResource SubtleSurfaceBrush}" BorderBrush="{DynamicResource BorderBrushLight}" BorderThickness="1" CornerRadius="4" Padding="10,6" Margin="0,0,0,8">
+                        <WrapPanel>
+                            <TextBlock Text="Signal: " FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" />
+                            <TextBlock Text="{Binding SelectedFourier.Signal}" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,16,0" />
+                            <TextBlock Text="Fundamental: " FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" />
+                            <TextBlock Text="{Binding SelectedFourier.FundamentalFormatted}" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,16,0" />
+                            <TextBlock Text="THD: " FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" />
+                            <TextBlock Text="{Binding SelectedFourier.ThdFormatted}" FontWeight="Bold" Foreground="{DynamicResource PrimaryAccentBrush}" />
+                        </WrapPanel>
+                    </Border>
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1.1*" />
+                            <ColumnDefinition Width="6" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <DataGrid Grid.Column="0"
+                                  ItemsSource="{Binding SelectedFourier.Harmonics}"
+                                  AutoGenerateColumns="False"
+                                  IsReadOnly="True"
+                                  ClipboardCopyMode="IncludeHeader">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="#" Binding="{Binding HarmonicNumber}" Width="45" />
+                                <DataGridTextColumn Header="Frequency" Binding="{Binding FrequencyFormatted}" Width="95" />
+                                <DataGridTextColumn Header="Magnitude" Binding="{Binding Magnitude, StringFormat=G6}" Width="95" />
+                                <DataGridTextColumn Header="Phase (°)" Binding="{Binding PhaseDegrees, StringFormat=F2}" Width="80" />
+                                <DataGridTextColumn Header="Norm." Binding="{Binding NormalizedMagnitude, StringFormat=F4}" Width="75" />
+                                <DataGridTextColumn Header="Norm. (dB)" Binding="{Binding NormalizedMagnitudeDecibels, StringFormat=F2}" Width="85" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+
+                        <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Stretch" Background="Transparent" />
+
+                        <oxy:PlotView Grid.Column="2"
+                                      Background="White"
+                                      Model="{Binding SelectedFourier.SpectrumPlotModel}" />
+                    </Grid>
+                </DockPanel>
+            </TabItem>
+
+            <!-- 6: Exports (.SAVE) -->
+            <TabItem Header="{Binding ExportsTabHeader}">
+                <DockPanel Margin="8">
+                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+                        <TextBlock Text="Export vector:" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="#475569" />
+                        <ComboBox Width="260"
+                                  ItemsSource="{Binding Exports}"
+                                  SelectedItem="{Binding SelectedExport}"
+                                  DisplayMemberPath="DisplayTitle"
+                                  Margin="0,0,10,0" />
+                        <Button Content="Save Selected as CSV..." Style="{StaticResource SecondaryButtonStyle}" Click="ExportSelectedSaveCsv_Click" Margin="0,0,6,0" />
+                        <Button Content="Save All as .RES..." Style="{StaticResource SecondaryButtonStyle}" Click="ExportAllSaveRes_Click" />
+                    </StackPanel>
+
+                    <DataGrid ItemsSource="{Binding SelectedExport.Rows}"
+                              AutoGenerateColumns="False"
+                              IsReadOnly="True"
+                              ClipboardCopyMode="IncludeHeader">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Axis / Sweep" Binding="{Binding AxisValue}" Width="200" />
+                            <DataGridTextColumn Header="Value" Binding="{Binding Value, StringFormat=G10}" Width="*" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
+
+            <!-- 7: Circuit Inspector -->
+            <TabItem Header="{Binding CircuitTabHeader}">
+                <DockPanel Margin="8">
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                        <TextBlock DockPanel.Dock="Left" Text="Filter entities:" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="#475569" />
+                        <TextBox Text="{Binding CircuitFilter, UpdateSourceTrigger=PropertyChanged}"
+                                 Height="26"
+                                 VerticalContentAlignment="Center"
+                                 ToolTip="Filter by name, component type, model, or node" />
+                    </DockPanel>
+
+                    <DataGrid ItemsSource="{Binding CircuitEntities}"
+                              AutoGenerateColumns="False"
+                              IsReadOnly="True"
+                              ClipboardCopyMode="IncludeHeader">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="140" />
+                            <DataGridTextColumn Header="Type" Binding="{Binding EntityType}" Width="150" />
+                            <DataGridTextColumn Header="Model" Binding="{Binding Model}" Width="130" />
+                            <DataGridTextColumn Header="Nodes" Binding="{Binding Nodes}" Width="*" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
+
+            <!-- 8: Statistics -->
+            <TabItem Header="Statistics">
+                <Grid Margin="8">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Grid.Row="0" Text="Summary" FontWeight="SemiBold" Foreground="#1E293B" Margin="0,0,0,4" />
+                    <DataGrid Grid.Row="1"
+                              ItemsSource="{Binding SummaryStats}"
+                              AutoGenerateColumns="False"
+                              IsReadOnly="True"
+                              ClipboardCopyMode="IncludeHeader"
+                              Margin="0,0,0,12">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Simulations" Binding="{Binding SimulationCount}" Width="90" />
+                            <DataGridTextColumn Header="Wall Time (ms)" Binding="{Binding TotalSimulationsTime}" Width="110" />
+                            <DataGridTextColumn Header="Behavior (ms)" Binding="{Binding BehaviorCreationTime}" Width="105" />
+                            <DataGridTextColumn Header="Setup (ms)" Binding="{Binding SetupTime}" Width="90" />
+                            <DataGridTextColumn Header="Validation (ms)" Binding="{Binding ValidationTime}" Width="105" />
+                            <DataGridTextColumn Header="Execution (ms)" Binding="{Binding ExecutionTime}" Width="105" />
+                            <DataGridTextColumn Header="Finish (ms)" Binding="{Binding FinishTime}" Width="90" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+
+                    <TextBlock Grid.Row="2" Text="Per-Simulation Breakdown" FontWeight="SemiBold" Foreground="#1E293B" Margin="0,0,0,4" />
+                    <DataGrid Grid.Row="3"
+                              ItemsSource="{Binding Stats}"
+                              AutoGenerateColumns="False"
+                              IsReadOnly="True"
+                              ClipboardCopyMode="IncludeHeader">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="#" Binding="{Binding SimulationNo}" Width="50" />
+                            <DataGridTextColumn Header="Simulation" Binding="{Binding SimulationName}" Width="160" />
+                            <DataGridTextColumn Header="Total (ms)" Binding="{Binding TotalTime}" Width="90" />
+                            <DataGridTextColumn Header="Behavior (ms)" Binding="{Binding BehaviorCreationTime}" Width="100" />
+                            <DataGridTextColumn Header="Setup (ms)" Binding="{Binding SetupTime}" Width="85" />
+                            <DataGridTextColumn Header="Validation (ms)" Binding="{Binding ValidationTime}" Width="100" />
+                            <DataGridTextColumn Header="Execution (ms)" Binding="{Binding ExecutionTime}" Width="100" />
+                            <DataGridTextColumn Header="Finish (ms)" Binding="{Binding FinishTime}" Width="85" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
             </TabItem>
         </TabControl>
     </DockPanel>

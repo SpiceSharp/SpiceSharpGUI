@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Windows;
@@ -325,15 +325,17 @@ namespace Hammer.MDIContainer.Control
         {
 
             base.OnLostKeyboardFocus(e);
-            FrameworkElement parent =  VisualTreeExtension.FindMdiWindow(e.NewFocus as FrameworkElement);
-            if ((e.NewFocus is MdiWindow && !Equals(e.NewFocus, this) )|| (parent  != null && !Equals(parent, this)))
+            FrameworkElement parent = VisualTreeExtension.FindMdiWindow(e.NewFocus as FrameworkElement);
+            if ((e.NewFocus is MdiWindow && !Equals(e.NewFocus, this)) || (parent != null && !Equals(parent, this)))
             {
                 IsSelected = false;
                 Panel.SetZIndex(this, 0);
-                var newWindow = (e.NewFocus is MdiWindow) ? (e.NewFocus as MdiWindow) : (parent as MdiWindow);
-                Container.SetValue(MdiContainer.SelectedItemProperty , newWindow.DataContext);
-                newWindow.IsSelected = true;
-                //RaiseEvent(new RoutedEventArgs(FocusChangedEvent, DataContext));
+                var newWindow = (e.NewFocus as MdiWindow) ?? (parent as MdiWindow);
+                if (newWindow != null && Container != null)
+                {
+                    Container.SetValue(MdiContainer.SelectedItemProperty, newWindow.DataContext);
+                    newWindow.IsSelected = true;
+                }
             }
 
         }

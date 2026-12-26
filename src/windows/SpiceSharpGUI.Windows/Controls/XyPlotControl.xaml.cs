@@ -1,15 +1,13 @@
-﻿using Microsoft.Win32;
-using OxyPlot;
+using Microsoft.Win32;
 using OxyPlot.Wpf;
 using SpiceSharpGUI.Windows.ViewModels;
+using System;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 
 namespace SpiceSharpGUI.Windows.Controls
 {
-    /// <summary>
-    /// Interaction logic for PlotControl.xaml
-    /// </summary>
     public partial class XyPlotControl : UserControl
     {
         public XyPlotControl()
@@ -17,77 +15,164 @@ namespace SpiceSharpGUI.Windows.Controls
             InitializeComponent();
         }
 
-        public static readonly DependencyProperty PlotProperty = DependencyProperty.Register("Plot", typeof(SpiceSharpParser.ModelReaders.Netlist.Spice.Readers.Controls.Plots.XyPlot), typeof(XyPlotControl),
-                        new PropertyMetadata(OnPlotPropertyChanged));
+        public static readonly DependencyProperty PlotProperty = DependencyProperty.Register(
+            "Plot",
+            typeof(SpiceSharpParser.ModelReaders.Netlist.Spice.Readers.Controls.Plots.XyPlot),
+            typeof(XyPlotControl),
+            new PropertyMetadata(OnPlotPropertyChanged));
 
         public SpiceSharpParser.ModelReaders.Netlist.Spice.Readers.Controls.Plots.XyPlot Plot
         {
-            get { return GetValue(PlotProperty) as SpiceSharpParser.ModelReaders.Netlist.Spice.Readers.Controls.Plots.XyPlot; }
-            set
-            {
-                SetValue(PlotProperty, value);
-            }
+            get => GetValue(PlotProperty) as SpiceSharpParser.ModelReaders.Netlist.Spice.Readers.Controls.Plots.XyPlot;
+            set => SetValue(PlotProperty, value);
         }
 
-        private void save_Click(object sender, RoutedEventArgs e)
-        {
-            SaveFileDialog dialog = new SaveFileDialog()
-            {
-                Filter = "BMP files (*.bmp)|*.bmp|All files (*.*)|*.*"
-            };
-
-            if (dialog.ShowDialog() == true)
-            {
-                this.plot.SaveBitmap(dialog.FileName);
-                MessageBox.Show("Saved", "SpiceSharpGUI");
-            }
-        }
+        private XyPlotViewModel ViewModel => DataContext as XyPlotViewModel;
 
         private static void OnPlotPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
         {
-            ((XyPlotControl)d).Plot = e.NewValue as SpiceSharpParser.ModelReaders.Netlist.Spice.Readers.Controls.Plots.XyPlot;
-            ((XyPlotControl)d).DataBind();
+            var control = (XyPlotControl)d;
+            control.DataBind();
         }
 
         private void DataBind()
         {
             if (Plot != null)
             {
-                XyPlotViewModel model = new XyPlotViewModel(Plot);
-                this.DataContext = model;
+                DataContext = new XyPlotViewModel(Plot);
             }
         }
 
-        private void Button_Click(object sender, RoutedEventArgs e)
+        private void ResetZoom_Click(object sender, RoutedEventArgs e)
         {
-            foreach (var series in ((XyPlotViewModel)this.DataContext).Series)
+            ViewModel?.ResetZoom();
+        }
+
+        private void SnapMinMax_Click(object sender, RoutedEventArgs e)
+        {
+            ViewModel?.SnapCursorsToMinMax();
+        }
+
+        private void SelectAll_Click(object sender, RoutedEventArgs e)
+        {
+            ViewModel?.SelectAll();
+        }
+
+        private void UnselectAll_Click(object sender, RoutedEventArgs e)
+        {
+            ViewModel?.UnselectAll();
+        }
+
+        private void CopyImage_Click(object sender, RoutedEventArgs e)
+        {
+            if (ViewModel == null) return;
+            try
             {
-                series.Selected = false;
+                var exporter = new PngExporter { Width = 1200, Height = 800 };
+                var bitmap = exporter.ExportToBitmap(ViewModel.OxyPlotModel);
+                Clipboard.SetImage(bitmap);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Could not copy image:\n{ex.Message}", "SpiceSharpGUI", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 
-        private void Button2_Click(object sender, RoutedEventArgs e)
+        private void ExportPng_Click(object sender, RoutedEventArgs e)
         {
-            foreach (var series in ((XyPlotViewModel)this.DataContext).Series)
+            if (ViewModel == null) return;
+            var dialog = new SaveFileDialog
             {
-                series.Selected = true;
-            }
-        }
-
-        private void save_png_Click(object sender, RoutedEventArgs e)
-        {
-            SaveFileDialog dialog = new SaveFileDialog()
-            {
-                Filter = "PNG files (*.png)|*.png|All files (*.*)|*.*"
+                Filter = "PNG files (*.png)|*.png|All files (*.*)|*.*",
+                FileName = Sanitize(Plot?.Name) + ".png"
             };
 
             if (dialog.ShowDialog() == true)
             {
-                var pngExporter = new PngExporter { Width = 600, Height = 400 };
-                pngExporter.ExportToFile(((XyPlotViewModel)this.DataContext).OxyPlotModel, dialog.FileName);
-                MessageBox.Show("Saved", "SpiceSharpGUI");
+                try
+                {
+                    ViewModel.ExportToPng(dialog.FileName);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show($"PNG export failed:\n{ex.Message}", "SpiceSharpGUI", MessageBoxButton.OK, MessageBoxImage.Error);
+                }
             }
+        }
 
+        private void ExportSvg_Click(object sender, RoutedEventArgs e)
+        {
+            if (ViewModel == null) return;
+            var dialog = new SaveFileDialog
+            {
+                Filter = "SVG files (*.svg)|*.svg|All files (*.*)|*.*",
+                FileName = Sanitize(Plot?.Name) + ".svg"
+            };
+
+            if (dialog.ShowDialog() == true)
+            {
+                try
+                {
+                    ViewModel.ExportToSvg(dialog.FileName);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show($"SVG export failed:\n{ex.Message}", "SpiceSharpGUI", MessageBoxButton.OK, MessageBoxImage.Error);
+                }
+            }
+        }
+
+        private void ExportBmp_Click(object sender, RoutedEventArgs e)
+        {
+            var dialog = new SaveFileDialog
+            {
+                Filter = "BMP files (*.bmp)|*.bmp|All files (*.*)|*.*",
+                FileName = Sanitize(Plot?.Name) + ".bmp"
+            };
+
+            if (dialog.ShowDialog() == true)
+            {
+                try
+                {
+                    plot.SaveBitmap(dialog.FileName);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show($"BMP export failed:\n{ex.Message}", "SpiceSharpGUI", MessageBoxButton.OK, MessageBoxImage.Error);
+                }
+            }
+        }
+
+        private void ExportCsv_Click(object sender, RoutedEventArgs e)
+        {
+            if (ViewModel == null) return;
+            var dialog = new SaveFileDialog
+            {
+                Filter = "CSV files (*.csv)|*.csv|All files (*.*)|*.*",
+                FileName = Sanitize(Plot?.Name) + ".csv"
+            };
+
+            if (dialog.ShowDialog() == true)
+            {
+                try
+                {
+                    ViewModel.ExportToCsv(dialog.FileName);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show($"CSV export failed:\n{ex.Message}", "SpiceSharpGUI", MessageBoxButton.OK, MessageBoxImage.Error);
+                }
+            }
+        }
+
+        private static string Sanitize(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name)) return "plot";
+            foreach (var c in Path.GetInvalidFileNameChars())
+            {
+                name = name.Replace(c, '_');
+            }
+            return name.Trim();
         }
     }
 }
